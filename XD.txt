@@ -1,0 +1,139 @@
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:viewModel="clr-namespace:YourApp"
+             x:Class="YourApp.MainPage">
+
+    <ContentPage.BindingContext>
+        <viewModel:ShoppingViewModel />
+    </ContentPage.BindingContext>
+
+    <VerticalStackLayout Padding="20" Spacing="10">
+
+        <!-- INPUT -->
+        <Entry Placeholder="Dodaj produkt"
+               Text="{Binding NewItemText}" />
+
+        <Button Text="Dodaj"
+                Command="{Binding AddItemCommand}" />
+
+        <!-- LISTA -->
+        <CollectionView ItemsSource="{Binding Items}">
+            <CollectionView.ItemTemplate>
+                <DataTemplate>
+
+                    <SwipeView>
+                        <SwipeView.RightItems>
+                            <SwipeItems>
+                                <SwipeItem Text="Usuń"
+                                           BackgroundColor="Red"
+                                           Command="{Binding Source={RelativeSource AncestorType={x:Type viewModel:ShoppingViewModel}}, Path=DeleteItemCommand}"
+                                           CommandParameter="{Binding .}" />
+                            </SwipeItems>
+                        </SwipeView.RightItems>
+
+                        <Grid Padding="10">
+                            <Label Text="{Binding Name}"
+                                   FontSize="18" />
+                        </Grid>
+
+                    </SwipeView>
+
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+    </VerticalStackLayout>
+</ContentPage>
+
+
+
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+public partial class ShoppingViewModel : ObservableObject
+{
+    private readonly DatabaseService _db;
+
+    public ObservableCollection<ShoppingItem> Items { get; set; } = new();
+
+    [ObservableProperty]
+    private string newItemText;
+
+    public ShoppingViewModel()
+    {
+        _db = new DatabaseService();
+        LoadItems();
+    }
+
+    [RelayCommand]
+    public async void LoadItems()
+    {
+        var items = await _db.GetItemsAsync();
+
+        Items.Clear();
+        foreach (var item in items)
+            Items.Add(item);
+    }
+
+    [RelayCommand]
+    public async void AddItem()
+    {
+        if (string.IsNullOrWhiteSpace(NewItemText))
+            return;
+
+        var item = new ShoppingItem { Name = NewItemText };
+
+        await _db.AddItemAsync(item);
+
+        Items.Add(item);
+        NewItemText = string.Empty;
+    }
+
+    [RelayCommand]
+    public async void DeleteItem(ShoppingItem item)
+    {
+        if (item == null)
+            return;
+
+        await _db.DeleteItemAsync(item);
+        Items.Remove(item);
+    }
+}
+
+
+using SQLite;
+
+public class DatabaseService
+{
+    private SQLiteAsyncConnection _db;
+
+    public async Task Init()
+    {
+        if (_db != null)
+            return;
+
+        var dbPath = Path.Combine(FileSystem.AppDataDirectory, "shopping.db");
+        _db = new SQLiteAsyncConnection(dbPath);
+
+        await _db.CreateTableAsync<ShoppingItem>();
+    }
+
+    public async Task<List<ShoppingItem>> GetItemsAsync()
+    {
+        await Init();
+        return await _db.Table<ShoppingItem>().ToListAsync();
+    }
+
+    public async Task AddItemAsync(ShoppingItem item)
+    {
+        await Init();
+        await _db.InsertAsync(item);
+    }
+
+    public async Task DeleteItemAsync(ShoppingItem item)
+    {
+        await Init();
+        await _db.DeleteAsync(item);
+    }
+}
